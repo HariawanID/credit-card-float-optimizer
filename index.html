@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Credit Card Float Calculator</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6fa;--card:#fff;--ink:#172033;--muted:#64748b;--line:#e5eaf1;--blue:#2563eb;--green:#15803d;--purple:#7c3aed}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);padding:18px 12px calc(28px + env(safe-area-inset-bottom))}
+main{max-width:680px;margin:auto}header{margin:4px 2px 16px}h1{font-size:25px;line-height:1.2;margin:0 0 7px}.sub,.help{color:var(--muted);font-size:13px;line-height:1.5}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:16px;margin:12px 0;box-shadow:0 4px 18px rgba(15,23,42,.04)}
+label{display:block;font-size:13px;font-weight:650;margin:0 0 6px}input,select{width:100%;min-height:43px;border:1px solid #cbd5e1;border-radius:10px;padding:9px 10px;background:#fff;color:var(--ink);font:inherit;font-size:15px}
+input[type=range]{padding:0;border:0;accent-color:var(--blue);min-height:30px}.day{display:flex;align-items:baseline;gap:7px}.day strong{font-size:30px}.day span{font-size:12px;color:var(--muted)}
+.eyebrow{font-size:11px;letter-spacing:.08em;font-weight:750;color:var(--muted);margin-bottom:11px}
+.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px}
+.result{background:#fff;border:1px solid var(--line);border-radius:13px;padding:12px;min-width:0}.result .name{font-size:13px;font-weight:700;display:block;margin-bottom:7px;overflow-wrap:anywhere}.days{font-size:22px;font-weight:850;line-height:1.2}.detail{font-size:11px;line-height:1.5;color:#475569;margin-top:7px}.tag{display:inline-block;background:#e2e8f0;border-radius:99px;padding:5px 8px;font-size:10px;font-weight:700;margin-top:9px}.best{outline:2px solid var(--green);border-color:var(--green)}
+.cards-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.card-setting{border:1px solid var(--line);border-radius:13px;padding:12px;min-width:0}.card-setting h3{font-size:14px;margin:0 0 11px}.field{margin-top:10px}.field label{font-size:11px;color:var(--muted)}
+button{border:1px solid var(--line);border-radius:10px;padding:10px 13px;min-height:42px;background:#f8fafc;color:var(--ink);font:inherit;font-weight:650;cursor:pointer}
+button.primary{background:#172033;color:white;border-color:#172033}.button-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.remove{font-size:12px;color:#b91c1c;background:#fff;border-color:#fecaca;min-height:35px;padding:6px 9px;margin-top:10px}
+.status{font-size:12px;color:var(--green);min-height:18px;margin-top:10px}.help{margin:12px 1px 0}footer{text-align:center;color:var(--muted);font-size:11px;padding:12px}
+@media(max-width:360px){.panel{padding:13px}.cards-settings{grid-template-columns:1fr}.results{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body><main>
+<header><h1>Credit Card Float Calculator</h1><div class="sub">Bandingkan masa dari tanggal transaksi sampai jatuh tempo. Nama dan jumlah kartu bisa kamu atur sendiri.</div></header>
+
+<section class="panel">
+<label for="txday">Tanggal transaksi</label>
+<div class="day"><strong id="daylabel">14</strong><span>tanggal</span></div>
+<input id="txday" type="range" min="1" max="31" step="1" value="14">
+</section>
+
+<section class="panel">
+<div class="eyebrow">PERBANDINGAN MASA FLOAT</div>
+<div class="results" id="results"></div>
+<p class="help" id="comparison-note">Pilih tanggal transaksi untuk membandingkan semua kartu.</p>
+</section>
+
+<section class="panel">
+<div class="eyebrow">PENGATURAN KARTU</div>
+<p class="help" style="margin:0 0 12px">Tambah kartu, ubah nama, tanggal cetak, dan jatuh tempo. Perubahan disimpan otomatis di browser ini.</p>
+<div class="cards-settings" id="settings"></div>
+<div class="button-row">
+<button class="primary" id="add-card" type="button">＋ Tambah kartu</button>
+<button id="reset" type="button">Kembalikan default</button>
+</div>
+<div class="status" id="status" aria-live="polite">Pengaturan tersimpan otomatis di browser.</div>
+</section>
+
+<p class="help">Catatan: estimasi memakai model bulan 30 hari agar perbandingan tidak memerlukan bulan/tahun. Transaksi tepat pada tanggal cetak diasumsikan masuk siklus berikutnya. Hasil aktual dapat berbeda karena panjang bulan, posting date, jam cut-off, akhir pekan, dan hari libur. Pastikan tanggal aktual melalui e-statement dan lunasi tagihan penuh sebelum jatuh tempo.</p>
+<footer>Data disimpan secara lokal di browser perangkat ini.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='cc-float-dynamic-v2';
+const defaults=[
+{id:'bca',name:'BCA',close:4,due:19,offset:0},
+{id:'bri',name:'BRI',close:16,due:1,offset:1}
+];
+let cards=[],txDay=14,nextId=3;
+function safeDay(v,fallback){const n=Number(v);return Number.isInteger(n)&&n>=1&&n<=31?n:fallback}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({cards,txDay,nextId}));$('status').textContent='✓ Tersimpan otomatis di browser ini.'}catch(e){$('status').textContent='Penyimpanan browser tidak tersedia; perubahan mungkin tidak tersimpan.'}}
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY)||'null');if(x&&Array.isArray(x.cards)&&x.cards.length){cards=x.cards.map((c,i)=>({id:String(c.id||('card'+i)),name:String(c.name||'Kartu '+(i+1)),close:safeDay(c.close,4),due:safeDay(c.due,19),offset:Number(c.offset)===0?0:1}));txDay=safeDay(x.txDay,14);nextId=Math.max(Number(x.nextId)||4,cards.length+1);return}}catch(e){}cards=defaults.map(c=>({...c}));}
+function estimate(day,c){
+ let close=c.close;
+ while(close<=day)close+=30;
+ const dueCoordinate=close+c.offset*30+c.due-c.close;
+ return {days:dueCoordinate-day,statement:close>30?'bulan berikutnya':'bulan ini',dueCycle:c.offset===1?'bulan setelah cetak tagihan':'bulan yang sama dengan cetak tagihan'};
+}
+function render(){
+ $('daylabel').textContent=txDay;$('txday').value=txDay;
+ const calculated=cards.map(c=>({...c,result:estimate(txDay,c)}));
+ const max=Math.max(...calculated.map(c=>c.result.days));
+ $('results').innerHTML=calculated.map(c=>`<div class="result ${c.result.days===max?'best':''}">
+ <span class="name">${escapeHtml(c.name)}</span><div class="days">±${c.result.days} hari</div>
+ <div class="detail">Cetak: tanggal ${c.close} (${c.result.statement}).<br>Jatuh tempo: tanggal ${c.due}, ${c.result.dueCycle}.</div>
+ <span class="tag">${c.result.days===max?'Masa float terpanjang':'Lebih pendek '+(max-c.result.days)+' hari'}</span></div>`).join('');
+ const winners=calculated.filter(c=>c.result.days===max).map(c=>c.name);
+ $('comparison-note').textContent='Terpanjang: '+winners.join(', ')+' (±'+max+' hari).';
+ $('settings').innerHTML=cards.map((c,i)=>`<div class="card-setting" data-card="${escapeHtml(c.id)}">
+ <h3>Kartu ${i+1}</h3>
+ <div class="field"><label>Nama kartu</label><input data-field="name" type="text" maxlength="24" value="${escapeHtml(c.name)}"></div>
+ <div class="field"><label>Tanggal cetak tagihan</label><input data-field="close" type="number" inputmode="numeric" min="1" max="31" value="${c.close}"></div>
+ <div class="field"><label>Tanggal jatuh tempo</label><input data-field="due" type="number" inputmode="numeric" min="1" max="31" value="${c.due}"></div>
+ <div class="field"><label>Jatuh tempo pada</label><select data-field="offset"><option value="0" ${c.offset===0?'selected':''}>Bulan yang sama</option><option value="1" ${c.offset===1?'selected':''}>Bulan berikutnya</option></select></div>
+ ${cards.length>1?`<button class="remove" type="button" data-remove="${escapeHtml(c.id)}">Hapus kartu</button>`:''}
+ </div>`).join('');
+}
+function update(){render();save()}
+$('txday').addEventListener('input',e=>{txDay=Number(e.target.value);update()});
+$('settings').addEventListener('input',e=>{const box=e.target.closest('[data-card]');if(!box)return;const c=cards.find(x=>x.id===box.dataset.card);if(!c)return;const f=e.target.dataset.field;if(!f)return;if(f==='name')c.name=e.target.value;else if(f==='close'||f==='due')c[f]=safeDay(e.target.value,c[f]);else if(f==='offset')c.offset=Number(e.target.value)===0?0:1;update()});
+$('settings').addEventListener('change',e=>{const box=e.target.closest('[data-card]');if(!box)return;const c=cards.find(x=>x.id===box.dataset.card);if(!c)return;const f=e.target.dataset.field;if(f==='close'||f==='due'){c[f]=safeDay(e.target.value,c[f]);e.target.value=c[f];update()}});
+$('settings').addEventListener('click',e=>{const id=e.target.dataset.remove;if(!id)return;if(cards.length<=1)return;cards=cards.filter(c=>c.id!==id);update()});
+$('add-card').addEventListener('click',()=>{const id='card'+nextId++;cards.push({id,name:'Kartu '+cards.length,close:25,due:12,offset:1});update();});
+$('reset').addEventListener('click',()=>{cards=defaults.map(c=>({...c}));txDay=14;nextId=4;update();$('status').textContent='Pengaturan default dipulihkan.'});
+load();render();
+</script>
+</body></html>
